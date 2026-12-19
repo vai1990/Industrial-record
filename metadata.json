@@ -1,0 +1,6 @@
+{
+  "name": "इलेक्ट्रो ट्रॅक",
+  "description": "इंडस्ट्रियल फॅक्टरीमधील इलेक्ट्रिकल वस्तूंचे बिघाड नोंद, दुरुस्ती पाठपुरावा, स्थान बदल ट्रॅकिंग आणि सहकाऱ्यांच्या कामाचा इतिहास सांभाळणारे ॲप.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,354 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidJoinCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function optString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isFactoryMember(factoryId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/factories/$(factoryId)/members/$(request.auth.uid));
+    }
+
+    function isFactoryOwner(factoryId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/factories/$(factoryId)) &&
+        get(/databases/$(database)/documents/factories/$(factoryId)).data.ownerId == request.auth.uid;
+    }
+
+    // ---- Entity Validators ----
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        optString(data, 'email', 160) &&
+        optString(data, 'activeFactoryId', 128) &&
+        optString(data, 'activeFactoryName', 120);
+    }
+
+    function isValidFactory(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        isValidJoinCode(data.joinCode) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+        data.memberUids[0] is string &&
+        optString(data, 'plantLocation', 160);
+    }
+
+    function isValidInvite(data) {
+      return isValidId(data.factoryId) &&
+        data.factoryName is string && data.factoryName.size() >= 2 && data.factoryName.size() <= 120 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.active is bool;
+    }
+
+    function isValidMember(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.role in ['LEAD', 'COLLEAGUE'] &&
+        isValidJoinCode(data.joinCode) &&
+        optString(data, 'designation', 80);
+    }
+
+    function isValidAsset(data) {
+      return data.assetCode is string && data.assetCode.size() >= 1 && data.assetCode.size() <= 40 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.category in ['MOTOR', 'VFD', 'STARTER', 'SENSOR', 'PLC', 'PANEL', 'PUMP', 'CABLE', 'OTHER'] &&
+        data.currentLocation is string && data.currentLocation.size() >= 1 && data.currentLocation.size() <= 160 &&
+        data.status in ['INSTALLED', 'FAULTY', 'IN_REPAIR', 'STORE', 'SCRAPPED'] &&
+        optString(data, 'serialNumber', 80) &&
+        optString(data, 'specs', 300) &&
+        optString(data, 'lastFaultSummary', 300) &&
+        data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 100;
+    }
+
+    function isValidTicket(data) {
+      return isValidId(data.assetId) &&
+        data.assetCode is string && data.assetCode.size() >= 1 && data.assetCode.size() <= 40 &&
+        data.assetName is string && data.assetName.size() >= 1 && data.assetName.size() <= 140 &&
+        data.status in ['REPORTED', 'SENT_FOR_REPAIR', 'IN_PROGRESS', 'READY_RETURN', 'REINSTALLED', 'CLOSED'] &&
+        data.priority in ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] &&
+        data.removedFromLocation is string && data.removedFromLocation.size() >= 1 && data.removedFromLocation.size() <= 160 &&
+        data.faultDescription is string && data.faultDescription.size() >= 1 && data.faultDescription.size() <= 600 &&
+        data.reportedByUid is string && data.reportedByUid.size() >= 1 && data.reportedByUid.size() <= 128 &&
+        data.reportedByName is string && data.reportedByName.size() >= 1 && data.reportedByName.size() <= 100 &&
+        optString(data, 'vendorOrDestination', 160) &&
+        optString(data, 'workRequired', 600) &&
+        optString(data, 'expectedReturnDate', 32) &&
+        optString(data, 'dispatchDate', 32) &&
+        optString(data, 'repairNotes', 600) &&
+        optString(data, 'reinstalledLocation', 160) &&
+        optString(data, 'assignedToUid', 128) &&
+        optString(data, 'assignedToName', 100) &&
+        data.repairCostInr is int && data.repairCostInr >= 0 && data.repairCostInr <= 100000000;
+    }
+
+    function isValidHistoryEvent(data) {
+      return isValidId(data.assetId) &&
+        data.assetCode is string && data.assetCode.size() >= 1 && data.assetCode.size() <= 40 &&
+        data.assetName is string && data.assetName.size() >= 1 && data.assetName.size() <= 140 &&
+        optString(data, 'ticketId', 128) &&
+        data.eventType in ['ASSET_ADDED', 'FAULT_REPORTED', 'SENT_FOR_REPAIR', 'REPAIR_UPDATED', 'RETURNED', 'MOVED_INSTALLED', 'STORED', 'CLOSED', 'SCRAPPED'] &&
+        optString(data, 'fromLocation', 160) &&
+        optString(data, 'toLocation', 160) &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 600 &&
+        optString(data, 'expectedReturnDate', 32) &&
+        data.performedByUid is string && data.performedByUid.size() >= 1 && data.performedByUid.size() <= 128 &&
+        data.performedByName is string && data.performedByName.size() >= 1 && data.performedByName.size() <= 100 &&
+        data.performedByRole in ['LEAD', 'COLLEAGUE'];
+    }
+
+    // ---- /users/{userId} (strictly private PII isolation) ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'activeFactoryId', 'activeFactoryName', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'activeFactoryId', 'activeFactoryName', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // ---- /factory_invites/{joinCode} (exact-code lookup only, no enumeration) ----
+    match /factory_invites/{joinCode} {
+      allow get: if isSignedIn() && isValidJoinCode(joinCode);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidJoinCode(joinCode) &&
+        isValidInvite(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['factoryId', 'factoryName', 'ownerId', 'active', 'createdAt']) &&
+        incoming().keys().hasOnly(['factoryId', 'factoryName', 'ownerId', 'active', 'createdAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        existsAfter(/databases/$(database)/documents/factories/$(incoming().factoryId)) &&
+        getAfter(/databases/$(database)/documents/factories/$(incoming().factoryId)).data.ownerId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/factories/$(incoming().factoryId)).data.joinCode == joinCode;
+
+      allow update: if isSignedIn() &&
+        isValidJoinCode(joinCode) &&
+        isValidInvite(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().factoryId == existing().factoryId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['factoryName', 'active']);
+
+      allow delete: if isSignedIn() && isValidJoinCode(joinCode) && existing().ownerId == request.auth.uid;
+    }
+
+    // ---- /factories/{factoryId} ----
+    match /factories/{factoryId} {
+      allow get: if isSignedIn() && isValidId(factoryId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+      allow create: if isSignedIn() &&
+        isValidId(factoryId) &&
+        isValidFactory(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().memberUids.size() == 1 &&
+        incoming().memberUids[0] == request.auth.uid &&
+        incoming().keys().hasAll(['name', 'joinCode', 'ownerId', 'memberUids', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['name', 'plantLocation', 'joinCode', 'ownerId', 'memberUids', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+        isValidId(factoryId) &&
+        isValidFactory(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().joinCode == existing().joinCode &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) && (
+          // Action 1: Owner edits factory details
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'plantLocation', 'updatedAt'])
+          ) ||
+          // Action 2: Colleague self-joins atomically with valid active invite code
+          (
+            !(request.auth.uid in existing().memberUids) &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+            incoming().memberUids.hasAll(existing().memberUids) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+            exists(/databases/$(database)/documents/factory_invites/$(existing().joinCode)) &&
+            get(/databases/$(database)/documents/factory_invites/$(existing().joinCode)).data.active == true &&
+            get(/databases/$(database)/documents/factory_invites/$(existing().joinCode)).data.factoryId == factoryId &&
+            existsAfter(/databases/$(database)/documents/factories/$(factoryId)/members/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if false;
+
+      // ---- /factories/{factoryId}/members/{memberId} ----
+      match /members/{memberId} {
+        allow get: if isFactoryMember(factoryId) && isValidId(memberId);
+        allow list: if isFactoryMember(factoryId);
+
+        allow create: if isSignedIn() &&
+          isValidId(factoryId) &&
+          isValidId(memberId) &&
+          memberId == request.auth.uid &&
+          incoming().userId == request.auth.uid &&
+          isValidMember(incoming()) &&
+          incoming().keys().hasAll(['userId', 'displayName', 'role', 'joinCode', 'joinedAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'displayName', 'role', 'designation', 'joinCode', 'joinedAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().joinedAt) &&
+          isValidTimestamp(incoming().updatedAt) && (
+            // Branch 1: Lead Electrician creating the factory
+            (
+              incoming().role == 'LEAD' &&
+              existsAfter(/databases/$(database)/documents/factories/$(factoryId)) &&
+              getAfter(/databases/$(database)/documents/factories/$(factoryId)).data.ownerId == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/factories/$(factoryId)).data.joinCode == incoming().joinCode
+            ) ||
+            // Branch 2: Colleague joining with active invite code (no privilege escalation)
+            (
+              incoming().role == 'COLLEAGUE' &&
+              exists(/databases/$(database)/documents/factory_invites/$(incoming().joinCode)) &&
+              get(/databases/$(database)/documents/factory_invites/$(incoming().joinCode)).data.active == true &&
+              get(/databases/$(database)/documents/factory_invites/$(incoming().joinCode)).data.factoryId == factoryId &&
+              existsAfter(/databases/$(database)/documents/factories/$(factoryId)) &&
+              request.auth.uid in getAfter(/databases/$(database)/documents/factories/$(factoryId)).data.memberUids
+            )
+          );
+
+        allow update: if isSignedIn() &&
+          isValidId(factoryId) &&
+          isValidId(memberId) &&
+          isValidMember(incoming()) &&
+          memberId == request.auth.uid &&
+          incoming().userId == existing().userId &&
+          incoming().role == existing().role &&
+          incoming().joinCode == existing().joinCode &&
+          incoming().joinedAt == existing().joinedAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'designation', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // ---- /factories/{factoryId}/assets/{assetId} ----
+      match /assets/{assetId} {
+        allow get: if isFactoryMember(factoryId) && isValidId(assetId);
+        allow list: if isFactoryMember(factoryId);
+
+        allow create: if isFactoryMember(factoryId) &&
+          isValidId(factoryId) &&
+          isValidId(assetId) &&
+          isValidAsset(incoming()) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().keys().hasAll(['assetCode', 'name', 'category', 'currentLocation', 'status', 'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['assetCode', 'name', 'category', 'currentLocation', 'status', 'serialNumber', 'specs', 'lastFaultSummary', 'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt);
+
+        allow update: if isFactoryMember(factoryId) &&
+          isValidId(factoryId) &&
+          isValidId(assetId) &&
+          isValidAsset(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedByUid == request.auth.uid &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['assetCode', 'name', 'category', 'currentLocation', 'status', 'serialNumber', 'specs', 'lastFaultSummary', 'updatedByUid', 'updatedByName', 'updatedAt']);
+
+        allow delete: if isFactoryOwner(factoryId) && isValidId(assetId);
+      }
+
+      // ---- /factories/{factoryId}/tickets/{ticketId} ----
+      match /tickets/{ticketId} {
+        allow get: if isFactoryMember(factoryId) && isValidId(ticketId);
+        allow list: if isFactoryMember(factoryId);
+
+        allow create: if isFactoryMember(factoryId) &&
+          isValidId(factoryId) &&
+          isValidId(ticketId) &&
+          isValidTicket(incoming()) &&
+          incoming().reportedByUid == request.auth.uid &&
+          incoming().keys().hasAll(['assetId', 'assetCode', 'assetName', 'status', 'priority', 'removedFromLocation', 'faultDescription', 'reportedByUid', 'reportedByName', 'repairCostInr', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['assetId', 'assetCode', 'assetName', 'status', 'priority', 'removedFromLocation', 'faultDescription', 'reportedByUid', 'reportedByName', 'vendorOrDestination', 'workRequired', 'expectedReturnDate', 'dispatchDate', 'repairNotes', 'reinstalledLocation', 'assignedToUid', 'assignedToName', 'repairCostInr', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt);
+
+        allow update: if isFactoryMember(factoryId) &&
+          isValidId(factoryId) &&
+          isValidId(ticketId) &&
+          isValidTicket(incoming()) &&
+          incoming().assetId == existing().assetId &&
+          incoming().reportedByUid == existing().reportedByUid &&
+          incoming().createdAt == existing().createdAt &&
+          existing().status != 'CLOSED' &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'removedFromLocation', 'faultDescription', 'vendorOrDestination', 'workRequired', 'expectedReturnDate', 'dispatchDate', 'repairNotes', 'reinstalledLocation', 'assignedToUid', 'assignedToName', 'repairCostInr', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // ---- /factories/{factoryId}/history/{eventId} (immutable audit trail) ----
+      match /history/{eventId} {
+        allow get: if isFactoryMember(factoryId) && isValidId(eventId);
+        allow list: if isFactoryMember(factoryId);
+
+        allow create: if isFactoryMember(factoryId) &&
+          isValidId(factoryId) &&
+          isValidId(eventId) &&
+          isValidHistoryEvent(incoming()) &&
+          incoming().performedByUid == request.auth.uid &&
+          incoming().keys().hasAll(['assetId', 'assetCode', 'assetName', 'eventType', 'summary', 'performedByUid', 'performedByName', 'performedByRole', 'createdAt']) &&
+          incoming().keys().hasOnly(['assetId', 'assetCode', 'assetName', 'ticketId', 'eventType', 'fromLocation', 'toLocation', 'summary', 'expectedReturnDate', 'performedByUid', 'performedByName', 'performedByRole', 'createdAt']) &&
+          isValidTimestamp(incoming().createdAt);
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

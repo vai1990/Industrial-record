@@ -1,0 +1,161 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile with active factory selection",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "activeFactoryId": { "type": "string" },
+        "activeFactoryName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "Factory": {
+      "title": "Factory",
+      "description": "Shared industrial factory workspace for electricians and colleagues",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "plantLocation": { "type": "string" },
+        "joinCode": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["name", "joinCode", "ownerId", "memberUids", "createdAt", "updatedAt"]
+    },
+    "FactoryInvite": {
+      "title": "FactoryInvite",
+      "description": "Secret join-code lookup document mapping a 6-character code to a factory",
+      "type": "object",
+      "properties": {
+        "factoryId": { "type": "string" },
+        "factoryName": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["factoryId", "factoryName", "ownerId", "active", "createdAt"]
+    },
+    "FactoryMember": {
+      "title": "FactoryMember",
+      "description": "Factory team member profile without private email PII",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["LEAD", "COLLEAGUE"] },
+        "designation": { "type": "string" },
+        "joinCode": { "type": "string" },
+        "joinedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "role", "joinCode", "joinedAt", "updatedAt"]
+    },
+    "ElectricalAsset": {
+      "title": "ElectricalAsset",
+      "description": "Tracked factory electrical equipment item",
+      "type": "object",
+      "properties": {
+        "assetCode": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["MOTOR", "VFD", "STARTER", "SENSOR", "PLC", "PANEL", "PUMP", "CABLE", "OTHER"] },
+        "currentLocation": { "type": "string" },
+        "status": { "type": "string", "enum": ["INSTALLED", "FAULTY", "IN_REPAIR", "STORE", "SCRAPPED"] },
+        "serialNumber": { "type": "string" },
+        "specs": { "type": "string" },
+        "lastFaultSummary": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "updatedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["assetCode", "name", "category", "currentLocation", "status", "updatedByUid", "updatedByName", "createdAt", "updatedAt"]
+    },
+    "FaultTicket": {
+      "title": "FaultTicket",
+      "description": "Equipment fault report and repair dispatch/return tracking ticket",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string" },
+        "assetCode": { "type": "string" },
+        "assetName": { "type": "string" },
+        "status": { "type": "string", "enum": ["REPORTED", "SENT_FOR_REPAIR", "IN_PROGRESS", "READY_RETURN", "REINSTALLED", "CLOSED"] },
+        "priority": { "type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"] },
+        "removedFromLocation": { "type": "string" },
+        "faultDescription": { "type": "string" },
+        "reportedByUid": { "type": "string" },
+        "reportedByName": { "type": "string" },
+        "vendorOrDestination": { "type": "string" },
+        "workRequired": { "type": "string" },
+        "expectedReturnDate": { "type": "string" },
+        "dispatchDate": { "type": "string" },
+        "repairNotes": { "type": "string" },
+        "reinstalledLocation": { "type": "string" },
+        "assignedToUid": { "type": "string" },
+        "assignedToName": { "type": "string" },
+        "repairCostInr": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["assetId", "assetCode", "assetName", "status", "priority", "removedFromLocation", "faultDescription", "reportedByUid", "reportedByName", "repairCostInr", "createdAt", "updatedAt"]
+    },
+    "AssetHistoryEvent": {
+      "title": "AssetHistoryEvent",
+      "description": "Immutable append-only history log entry for equipment tracking and team audit",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string" },
+        "assetCode": { "type": "string" },
+        "assetName": { "type": "string" },
+        "ticketId": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["ASSET_ADDED", "FAULT_REPORTED", "SENT_FOR_REPAIR", "REPAIR_UPDATED", "RETURNED", "MOVED_INSTALLED", "STORED", "CLOSED", "SCRAPPED"] },
+        "fromLocation": { "type": "string" },
+        "toLocation": { "type": "string" },
+        "summary": { "type": "string" },
+        "expectedReturnDate": { "type": "string" },
+        "performedByUid": { "type": "string" },
+        "performedByName": { "type": "string" },
+        "performedByRole": { "type": "string", "enum": ["LEAD", "COLLEAGUE"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["assetId", "assetCode", "assetName", "eventType", "summary", "performedByUid", "performedByName", "performedByRole", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-only user profile"
+    },
+    "/factories/{factoryId}": {
+      "schema": { "$ref": "#/entities/Factory" },
+      "description": "Shared industrial plant workspace"
+    },
+    "/factory_invites/{joinCode}": {
+      "schema": { "$ref": "#/entities/FactoryInvite" },
+      "description": "Join code lookup document for colleagues"
+    },
+    "/factories/{factoryId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/FactoryMember" },
+      "description": "Factory team member records"
+    },
+    "/factories/{factoryId}/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/ElectricalAsset" },
+      "description": "Tracked electrical equipment inventory"
+    },
+    "/factories/{factoryId}/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/FaultTicket" },
+      "description": "Equipment fault and repair tickets"
+    },
+    "/factories/{factoryId}/history/{eventId}": {
+      "schema": { "$ref": "#/entities/AssetHistoryEvent" },
+      "description": "Immutable asset movement and colleague work audit trail"
+    }
+  }
+}
